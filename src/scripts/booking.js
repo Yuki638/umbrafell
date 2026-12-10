@@ -192,7 +192,7 @@ function confirmBooking() {
 $('#ics').addEventListener('click', () => {
   const s = st.session, n = st.night;
   const text = buildIcs({
-    uid: `${st.ref}-${n.key}@yuki638.github.io`,
+    uid: `${st.ref}-${n.key}@yukiworks.live`,
     start: n.start, end: n.end,
     summary: `${s.name} at Umbrafell Observatory (sample)`,
     description: `Sample booking ${st.ref} for ${st.guests}. ${s.blurb}\n\nUmbrafell is a fictional observatory, a Yuki Works concept: nothing was booked or charged.`,

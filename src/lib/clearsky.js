@@ -114,8 +114,8 @@ export function composeAlert(a, site = SITE) {
     targets.length ? `High in the sky then: ${targets.join(', ')}.` : '',
     `Full darkness from ${fmtTime(a.window.from, tz)} to ${fmtTime(a.window.to, tz)} (${a.window.kind} twilight).`,
   ].filter(Boolean);
-  const text = `${lines.join('\n\n')}\n\nBook a night: https://yuki638.github.io/umbrafell/book/\n\nYou get this because you asked for clear-sky alerts. Umbrafell is a fictional observatory, a Yuki Works concept.`;
-  const html = `<div style="font-family:Georgia,serif;color:#1b1b22"><h1 style="font-weight:400">${esc(subject)}</h1>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p><a href="https://yuki638.github.io/umbrafell/book/">Book a night</a></p><p style="color:#666;font-size:12px">Umbrafell is a fictional observatory, a Yuki Works concept.</p></div>`;
+  const text = `${lines.join('\n\n')}\n\nBook a night: https://yukiworks.live/umbrafell/book/\n\nYou get this because you asked for clear-sky alerts. Umbrafell is a fictional observatory, a Yuki Works concept.`;
+  const html = `<div style="font-family:Georgia,serif;color:#1b1b22"><h1 style="font-weight:400">${esc(subject)}</h1>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p><a href="https://yukiworks.live/umbrafell/book/">Book a night</a></p><p style="color:#666;font-size:12px">Umbrafell is a fictional observatory, a Yuki Works concept.</p></div>`;
   return { subject, text, html, targets, lines };
 }
 

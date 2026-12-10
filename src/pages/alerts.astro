@@ -1,7 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
 import '../styles/alerts.css';
-const repo = 'https://github.com/Yuki638/umbrafell';
 const nodes = [
   ['schedule', 'Schedule', 'Every afternoon, 15:00 UTC'],
   ['forecast', 'Open-Meteo', 'Hourly cloud and rain'],
@@ -76,25 +75,22 @@ const nodes = [
     <div class="wrap">
       <p class="eyebrow">Take it home</p>
       <h2 class="h2">One check, <em>three ways</em> to run it.</h2>
-      <p class="lede">The website, the GitHub Action and the n8n workflow share one piece of code for darkness, the Moon and the clear-sky rule, so they always agree. Setup notes are in the <a href={`${repo}/blob/main/automation/README.md`}>automation README</a>.</p>
+      <p class="lede">The website, the GitHub Action and the n8n workflow share one piece of code for darkness, the Moon and the clear-sky rule, so they always agree.</p>
       <ul class="ways">
         <li class="way">
           <span class="mono way__n">n8n</span>
           <h3 class="h3">Import the workflow</h3>
           <p>Ten nodes: schedule, settings, Open-Meteo, the shared code, two decisions, subscribers and email. It ships with <code>dryRun</code> on.</p>
-          <a href={`${repo}/blob/main/automation/n8n/clear-sky-alert.json`}>clear-sky-alert.json <span aria-hidden="true">→</span></a>
         </li>
         <li class="way">
           <span class="mono way__n">GitHub Actions</span>
           <h3 class="h3">A daily cron</h3>
-          <p>Runs at 15:00 UTC and writes the verdict to the run summary. In this public repo it is a dry run by design.</p>
-          <a href={`${repo}/actions/workflows/clear-sky-alert.yml`}>See the runs <span aria-hidden="true">→</span></a>
+          <p>Runs at 15:00 UTC and writes the verdict to the run summary. In this demo it is a dry run by design.</p>
         </li>
         <li class="way">
           <span class="mono way__n">Node</span>
           <h3 class="h3">One script</h3>
           <p>No dependencies. It sends through Resend only when you set <code>ALERT_MODE=send</code> and an API key.</p>
-          <a href={`${repo}/blob/main/automation/clear-sky-alert.mjs`}>clear-sky-alert.mjs <span aria-hidden="true">→</span></a>
         </li>
       </ul>
     </div>

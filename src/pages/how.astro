@@ -1,6 +1,5 @@
 ---
 import Base from '../layouts/Base.astro';
-const repo = 'https://github.com/Yuki638/umbrafell';
 const checks = [
   ['Moon, apparent RA/Dec', 'JPL Horizons', '4″'],
   ['Moon, altitude and azimuth from Umbrafell', 'JPL Horizons', '11″'],
@@ -62,7 +61,7 @@ const checks = [
       <div>
         <h2 class="h3" id="h-cloud">Cloud, scores and alerts</h2>
         <p>The forecast is <a href="https://open-meteo.com/">Open-Meteo</a>’s hourly total, low, mid and high cloud and chance of rain. An hour counts as clear at 30 % cloud or less and a 20 % chance of rain or less. Only the dark hours count: from astronomical dusk to dawn, or nautical twilight in midsummer, when the sky at this latitude never gets fully dark.</p>
-        <p>Each night gets a score for each session: the share of dark hours that are clear, weighted by the Moon. Moonlight costs a deep-sky night most of its points and helps a Moon-and-planets night. The <a href="../alerts/">clear-sky alert</a> writes only when there are three clear dark hours in a row. The same code runs in the browser, in a GitHub Action and in an n8n workflow; the <a href={`${repo}/tree/main/automation`}>automation folder</a> has the setup.</p>
+        <p>Each night gets a score for each session: the share of dark hours that are clear, weighted by the Moon. Moonlight costs a deep-sky night most of its points and helps a Moon-and-planets night. The <a href="../alerts/">clear-sky alert</a> writes only when there are three clear dark hours in a row. The same code runs in the browser, in a GitHub Action and in an n8n workflow.</p>
       </div>
     </section>
 
@@ -89,7 +88,7 @@ const checks = [
           <li>Methods: J. Meeus, <cite>Astronomical Algorithms</cite> (2nd ed.); E. M. Standish, <cite>Keplerian Elements for Approximate Positions of the Major Planets</cite> (JPL); F. J. Ballesteros (2012) for star colours.</li>
           <li>Checks: <a href="https://ssd.jpl.nasa.gov/horizons/">JPL Horizons</a>, <a href="https://aa.usno.navy.mil/data/RS_OneDay">USNO</a>, <a href="https://www.astropy.org/">astropy</a>.</li>
           <li>Type: Instrument Serif, Inter Tight and JetBrains Mono, all under the SIL Open Font License.</li>
-          <li>Design and build: Yuki Works. <a href={repo}>Source code on GitHub</a>.</li>
+          <li>Design and build: <a href="https://yukiworks.live/">Yuki Works</a>.</li>
         </ul>
       </div>
     </section>

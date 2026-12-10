@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+npm-install.log
+art/*.log
+dev.log
+art/

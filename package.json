@@ -1,0 +1,25 @@
+{
+  "name": "umbrafell",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Umbrafell Observatory: a fictional dark-sky observatory site with a live WebGL sky, Moon, cloud forecast, booking and a clear-sky alert. A Yuki Works concept.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "data": "node scripts/build-stars.mjs",
+    "n8n": "node scripts/build-n8n.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "alert": "node automation/clear-sky-alert.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter-tight": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "astro": "^7.4.14"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

@@ -1,0 +1,315 @@
+{
+  "name": "Umbrafell clear-sky alert",
+  "nodes": [
+    {
+      "id": "5b1e0d6a-0001-4c1f-9a3e-0c0ffee00001",
+      "name": "Every afternoon",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 16 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5b1e0d6a-0002-4c1f-9a3e-0c0ffee00002",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5b1e0d6a-0201-4c1f-9a3e-0c0ffee00201",
+              "name": "dryRun",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "5b1e0d6a-0202-4c1f-9a3e-0c0ffee00202",
+              "name": "fromEmail",
+              "value": "Umbrafell <alerts@example.com>",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b1e0d6a-0003-4c1f-9a3e-0c0ffee00003",
+      "name": "Open-Meteo forecast",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "url": "https://api.open-meteo.com/v1/forecast?latitude=54.65&longitude=-2.35&hourly=cloud_cover%2Ccloud_cover_low%2Ccloud_cover_mid%2Ccloud_cover_high%2Cprecipitation_probability&timezone=GMT&forecast_days=2",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "5b1e0d6a-0004-4c1f-9a3e-0c0ffee00004",
+      "name": "Darkness, Moon and cloud",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Shared Umbrafell logic, bundled from src/lib/clearsky.js by `npm run n8n`.\n// Edit the source and rebuild rather than editing this node.\nvar UmbrafellSky = (function(exports) {\n\tObject.defineProperty(exports, Symbol.toStringTag, { value: \"Module\" });\n\t// src/lib/astro.js\n\tvar DEG = Math.PI / 180;\n\tvar DAY = 864e5;\n\tvar DELTA_T = 69.2;\n\tvar EARTH_RADIUS_KM = 6378.14;\n\tvar AU_KM = 149597870.7;\n\tvar sin = (d) => Math.sin(d * DEG);\n\tvar cos = (d) => Math.cos(d * DEG);\n\tvar norm360 = (d) => (d % 360 + 360) % 360;\n\tvar jdFromMs = (ms) => ms / DAY + 2440587.5;\n\t/** Julian centuries of TT since J2000.0 */\n\tvar centuriesTT = (ms) => (jdFromMs(ms) + DELTA_T / 86400 - 2451545) / 36525;\n\t/** Greenwich mean sidereal time, degrees (Meeus 12.4). */\n\tfunction gmst(ms) {\n\t\tconst jd = jdFromMs(ms);\n\t\tconst T = (jd - 2451545) / 36525;\n\t\treturn norm360(280.46061837 + 360.98564736629 * (jd - 2451545) + 387933e-9 * T * T - T * T * T / 3871e4);\n\t}\n\tvar lst = (ms, lonDeg) => norm360(gmst(ms) + lonDeg);\n\t/** Mean obliquity and the main nutation terms (Meeus 22.2, low-precision series). */\n\tfunction obliquityNutation(T) {\n\t\tconst omega = 125.04452 - 1934.136261 * T;\n\t\tconst Ls = 280.4665 + 36000.7698 * T;\n\t\tconst Lm = 218.3165 + 481267.8813 * T;\n\t\tconst dpsi = (-17.2 * sin(omega) - 1.32 * sin(2 * Ls) - .23 * sin(2 * Lm) + .21 * sin(2 * omega)) / 3600;\n\t\tconst deps = (9.2 * cos(omega) + .57 * cos(2 * Ls) + .1 * cos(2 * Lm) - .09 * cos(2 * omega)) / 3600;\n\t\treturn {\n\t\t\teps: 23.439291111 - (46.815 * T + 59e-5 * T * T - .001813 * T * T * T) / 3600 + deps,\n\t\t\tdpsi\n\t\t};\n\t}\n\tfunction eclipticToEquatorial(lon, lat, eps) {\n\t\tconst ra = Math.atan2(sin(lon) * cos(eps) - Math.tan(lat * DEG) * sin(eps), cos(lon)) / DEG;\n\t\tconst dec = Math.asin(sin(lat) * cos(eps) + cos(lat) * sin(eps) * sin(lon)) / DEG;\n\t\treturn {\n\t\t\tra: norm360(ra),\n\t\t\tdec\n\t\t};\n\t}\n\t/** Apparent geocentric Sun, equinox of date (Meeus ch. 25, ~0.01 deg). */\n\tfunction sunPosition(ms) {\n\t\tconst T = centuriesTT(ms);\n\t\tconst L0 = 280.46646 + 36000.76983 * T + 3032e-7 * T * T;\n\t\tconst M = 357.52911 + 35999.05029 * T - 1537e-7 * T * T;\n\t\tconst e = .016708634 - 42037e-9 * T - 1.267e-7 * T * T;\n\t\tconst C = (1.914602 - .004817 * T - 14e-6 * T * T) * sin(M) + (.019993 - 101e-6 * T) * sin(2 * M) + 289e-6 * sin(3 * M);\n\t\tconst trueLon = L0 + C;\n\t\tconst nu = M + C;\n\t\tconst R = 1.000001018 * (1 - e * e) / (1 + e * cos(nu));\n\t\tconst omega = 125.04 - 1934.136 * T;\n\t\tconst lon = norm360(trueLon - .00569 - .00478 * sin(omega));\n\t\tconst { eps } = obliquityNutation(T);\n\t\treturn {\n\t\t\t...eclipticToEquatorial(lon, 0, eps + .00256 * cos(omega)),\n\t\t\tlon,\n\t\t\tdistKm: R * AU_KM\n\t\t};\n\t}\n\tvar MOON_LR = [\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t0,\n\t\t\t6288774,\n\t\t\t-20905355\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t1274027,\n\t\t\t-3699111\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t0,\n\t\t\t0,\n\t\t\t658314,\n\t\t\t-2955968\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t2,\n\t\t\t0,\n\t\t\t213618,\n\t\t\t-569925\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-185116,\n\t\t\t48888\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t0,\n\t\t\t2,\n\t\t\t-114332,\n\t\t\t-3149\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t58793,\n\t\t\t246158\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t57066,\n\t\t\t-152138\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t1,\n\t\t\t0,\n\t\t\t53322,\n\t\t\t-170733\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t0,\n\t\t\t45758,\n\t\t\t-204586\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-40923,\n\t\t\t-129620\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-34720,\n\t\t\t108743\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t1,\n\t\t\t0,\n\t\t\t-30383,\n\t\t\t104755\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t15327,\n\t\t\t10321\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t2,\n\t\t\t-12528,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-2,\n\t\t\t10980,\n\t\t\t79661\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t10675,\n\t\t\t-34782\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t3,\n\t\t\t0,\n\t\t\t10034,\n\t\t\t-23210\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t8548,\n\t\t\t-21636\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-7888,\n\t\t\t24208\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-6766,\n\t\t\t30824\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-5163,\n\t\t\t-8379\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t1,\n\t\t\t0,\n\t\t\t0,\n\t\t\t4987,\n\t\t\t-16675\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t1,\n\t\t\t0,\n\t\t\t4036,\n\t\t\t-12831\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t2,\n\t\t\t0,\n\t\t\t3994,\n\t\t\t-10445\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t0,\n\t\t\t0,\n\t\t\t3861,\n\t\t\t-11650\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-3,\n\t\t\t0,\n\t\t\t3665,\n\t\t\t14403\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t-2689,\n\t\t\t-7003\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t2,\n\t\t\t-2602,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t2390,\n\t\t\t10056\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t1,\n\t\t\t0,\n\t\t\t-2348,\n\t\t\t6322\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t0,\n\t\t\t2236,\n\t\t\t-9884\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t2,\n\t\t\t0,\n\t\t\t-2120,\n\t\t\t5751\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t2,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-2069,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-2,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t2048,\n\t\t\t-4950\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-2,\n\t\t\t-1773,\n\t\t\t4130\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t0,\n\t\t\t2,\n\t\t\t-1595,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t1215,\n\t\t\t-3958\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t2,\n\t\t\t2,\n\t\t\t-1110,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t3,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-892,\n\t\t\t3258\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t1,\n\t\t\t0,\n\t\t\t-810,\n\t\t\t2616\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t-1,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t759,\n\t\t\t-1897\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t2,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-713,\n\t\t\t-2117\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t2,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-700,\n\t\t\t2354\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t691,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t596,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t1,\n\t\t\t0,\n\t\t\t549,\n\t\t\t-1423\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t4,\n\t\t\t0,\n\t\t\t537,\n\t\t\t-1117\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t0,\n\t\t\t520,\n\t\t\t-1571\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t-487,\n\t\t\t-1739\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t-399,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t2,\n\t\t\t-2,\n\t\t\t-381,\n\t\t\t-4421\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t1,\n\t\t\t1,\n\t\t\t0,\n\t\t\t351,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t3,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t-340,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t-3,\n\t\t\t0,\n\t\t\t330,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t2,\n\t\t\t0,\n\t\t\t327,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t2,\n\t\t\t1,\n\t\t\t0,\n\t\t\t-323,\n\t\t\t1165\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t299,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t3,\n\t\t\t0,\n\t\t\t294,\n\t\t\t0\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t8752\n\t\t]\n\t];\n\tvar MOON_B = [\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t5128122\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t1,\n\t\t\t280602\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t277693\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t173237\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t1,\n\t\t\t55413\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t46271\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t32573\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t2,\n\t\t\t1,\n\t\t\t17198\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t9266\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t2,\n\t\t\t-1,\n\t\t\t8822\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t8216\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t-1,\n\t\t\t4324\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t1,\n\t\t\t1,\n\t\t\t4200\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t-3359\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t1,\n\t\t\t2463\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t1,\n\t\t\t2211\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t2065\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t-1870\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t1828\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1794\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t0,\n\t\t\t3,\n\t\t\t-1749\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t1,\n\t\t\t-1565\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1491\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t1,\n\t\t\t1,\n\t\t\t-1475\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t-1410\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t-1344\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t-1335\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t3,\n\t\t\t1,\n\t\t\t1107\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t1021\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t1,\n\t\t\t833\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-3,\n\t\t\t777\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t1,\n\t\t\t671\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t0,\n\t\t\t-3,\n\t\t\t607\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t2,\n\t\t\t-1,\n\t\t\t596\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t491\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t1,\n\t\t\t-451\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t3,\n\t\t\t-1,\n\t\t\t439\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t2,\n\t\t\t1,\n\t\t\t422\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t0,\n\t\t\t-3,\n\t\t\t-1,\n\t\t\t421\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t1,\n\t\t\t-366\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-351\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t331\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t1,\n\t\t\t1,\n\t\t\t315\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t302\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t0,\n\t\t\t1,\n\t\t\t3,\n\t\t\t-283\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t-229\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t1,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t223\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t1,\n\t\t\t0,\n\t\t\t1,\n\t\t\t223\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t-2,\n\t\t\t-1,\n\t\t\t-220\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t-220\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t1,\n\t\t\t1,\n\t\t\t-185\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-1,\n\t\t\t-2,\n\t\t\t-1,\n\t\t\t181\n\t\t],\n\t\t[\n\t\t\t0,\n\t\t\t1,\n\t\t\t2,\n\t\t\t1,\n\t\t\t-177\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t-2,\n\t\t\t-1,\n\t\t\t176\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t166\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t-164\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t0,\n\t\t\t1,\n\t\t\t-1,\n\t\t\t132\n\t\t],\n\t\t[\n\t\t\t1,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t-1,\n\t\t\t-119\n\t\t],\n\t\t[\n\t\t\t4,\n\t\t\t-1,\n\t\t\t0,\n\t\t\t-1,\n\t\t\t115\n\t\t],\n\t\t[\n\t\t\t2,\n\t\t\t-2,\n\t\t\t0,\n\t\t\t1,\n\t\t\t107\n\t\t]\n\t];\n\t/** Apparent geocentric Moon, equinox of date (Meeus ch. 47, ~10 arcsec). */\n\tfunction moonPosition(ms) {\n\t\tconst T = centuriesTT(ms);\n\t\tconst Lp = norm360(218.3164477 + 481267.88123421 * T - .0015786 * T * T + T * T * T / 538841 - T ** 4 / 65194e3);\n\t\tconst D = norm360(297.8501921 + 445267.1114034 * T - .0018819 * T * T + T * T * T / 545868 - T ** 4 / 113065e3);\n\t\tconst M = norm360(357.5291092 + 35999.0502909 * T - 1536e-7 * T * T + T * T * T / 2449e4);\n\t\tconst Mp = norm360(134.9633964 + 477198.8675055 * T + .0087414 * T * T + T * T * T / 69699 - T ** 4 / 14712e3);\n\t\tconst F = norm360(93.272095 + 483202.0175233 * T - .0036539 * T * T - T * T * T / 3526e3 + T ** 4 / 86331e4);\n\t\tconst A1 = 119.75 + 131.849 * T;\n\t\tconst A2 = 53.09 + 479264.29 * T;\n\t\tconst A3 = 313.45 + 481266.484 * T;\n\t\tconst E = 1 - .002516 * T - 74e-7 * T * T;\n\t\tconst eFactor = (m) => Math.abs(m) === 1 ? E : Math.abs(m) === 2 ? E * E : 1;\n\t\tlet sl = 0;\n\t\tlet sr = 0;\n\t\tfor (const [d, m, mp, f, l, r] of MOON_LR) {\n\t\t\tconst arg = d * D + m * M + mp * Mp + f * F;\n\t\t\tconst k = eFactor(m);\n\t\t\tsl += l * k * sin(arg);\n\t\t\tsr += r * k * cos(arg);\n\t\t}\n\t\tlet sb = 0;\n\t\tfor (const [d, m, mp, f, b] of MOON_B) sb += b * eFactor(m) * sin(d * D + m * M + mp * Mp + f * F);\n\t\tsl += 3958 * sin(A1) + 1962 * sin(Lp - F) + 318 * sin(A2);\n\t\tsb += -2235 * sin(Lp) + 382 * sin(A3) + 175 * sin(A1 - F) + 175 * sin(A1 + F) + 127 * sin(Lp - Mp) - 115 * sin(Lp + Mp);\n\t\tconst { eps, dpsi } = obliquityNutation(T);\n\t\tconst lon = norm360(Lp + sl / 1e6 + dpsi);\n\t\tconst lat = sb / 1e6;\n\t\treturn {\n\t\t\t...eclipticToEquatorial(lon, lat, eps),\n\t\t\tlon,\n\t\t\tlat,\n\t\t\tdistKm: 385000.56 + sr / 1e3\n\t\t};\n\t}\n\t/** Rotation J2000 -> mean equator and equinox of date (Meeus 21.2/21.3). Row-major 3x3. */\n\tfunction precessionMatrix(ms) {\n\t\tconst t = (jdFromMs(ms) - 2451545) / 36525;\n\t\tconst zeta = (2306.2181 * t + .30188 * t * t + .017998 * t ** 3) / 3600;\n\t\tconst z = (2306.2181 * t + 1.09468 * t * t + .018203 * t ** 3) / 3600;\n\t\tconst th = (2004.3109 * t - .42665 * t * t - .041833 * t ** 3) / 3600;\n\t\tconst [cz, sz, cZ, sZ, ct, st] = [\n\t\t\tcos(zeta),\n\t\t\tsin(zeta),\n\t\t\tcos(z),\n\t\t\tsin(z),\n\t\t\tcos(th),\n\t\t\tsin(th)\n\t\t];\n\t\treturn [\n\t\t\tcz * cZ * ct - sz * sZ,\n\t\t\t-sz * cZ * ct - cz * sZ,\n\t\t\t-cZ * st,\n\t\t\tcz * sZ * ct + sz * cZ,\n\t\t\t-sz * sZ * ct + cz * cZ,\n\t\t\t-sZ * st,\n\t\t\tcz * st,\n\t\t\t-sz * st,\n\t\t\tct\n\t\t];\n\t}\n\tvar mulMat3Vec = (m, v) => [\n\t\tm[0] * v[0] + m[1] * v[1] + m[2] * v[2],\n\t\tm[3] * v[0] + m[4] * v[1] + m[5] * v[2],\n\t\tm[6] * v[0] + m[7] * v[1] + m[8] * v[2]\n\t];\n\tvar vecFromRaDec = (ra, dec) => [\n\t\tcos(dec) * cos(ra),\n\t\tcos(dec) * sin(ra),\n\t\tsin(dec)\n\t];\n\tvar raDecFromVec = (v) => {\n\t\tconst r = Math.hypot(v[0], v[1], v[2]);\n\t\treturn {\n\t\t\tra: norm360(Math.atan2(v[1], v[0]) / DEG),\n\t\t\tdec: Math.asin(v[2] / r) / DEG\n\t\t};\n\t};\n\t/** Equator-of-date -> horizontal (rows: east, north, up) for a local sidereal time and latitude. */\n\tfunction horizonMatrix(lstDeg, latDeg) {\n\t\tconst [sl, cl, sp, cp] = [\n\t\t\tsin(lstDeg),\n\t\t\tcos(lstDeg),\n\t\t\tsin(latDeg),\n\t\t\tcos(latDeg)\n\t\t];\n\t\treturn [\n\t\t\t-sl,\n\t\t\tcl,\n\t\t\t0,\n\t\t\t-sp * cl,\n\t\t\t-sp * sl,\n\t\t\tcp,\n\t\t\tcp * cl,\n\t\t\tcp * sl,\n\t\t\tsp\n\t\t];\n\t}\n\t/** Horizontal vector (east, north, up) -> altitude/azimuth (azimuth from north through east). */\n\tvar altAzFromVec = (h) => ({\n\t\talt: Math.asin(Math.max(-1, Math.min(1, h[2] / Math.hypot(h[0], h[1], h[2])))) / DEG,\n\t\taz: norm360(Math.atan2(h[0], h[1]) / DEG)\n\t});\n\tfunction altAz(ra, dec, ms, lat, lon) {\n\t\treturn altAzFromVec(mulMat3Vec(horizonMatrix(lst(ms, lon), lat), vecFromRaDec(ra, dec)));\n\t}\n\t/** Alt/az of a J2000 position (stars): precession to date, then the local horizon. No refraction. */\n\tfunction altAzJ2000(ra, dec, ms, lat, lon) {\n\t\tconst v = mulMat3Vec(precessionMatrix(ms), vecFromRaDec(ra, dec));\n\t\treturn altAzFromVec(mulMat3Vec(horizonMatrix(lst(ms, lon), lat), v));\n\t}\n\t/** Observer's geocentric position (km) in the equator-of-date frame (Meeus ch. 11, sea level). */\n\tfunction observerVector(ms, lat, lon) {\n\t\tconst u = Math.atan(.99664719 * Math.tan(lat * DEG));\n\t\tconst rs = .99664719 * Math.sin(u);\n\t\tconst rc = Math.cos(u);\n\t\tconst t = lst(ms, lon);\n\t\treturn [\n\t\t\tEARTH_RADIUS_KM * rc * cos(t),\n\t\t\tEARTH_RADIUS_KM * rc * sin(t),\n\t\t\tEARTH_RADIUS_KM * rs\n\t\t];\n\t}\n\t/** Topocentric Moon with phase (parallax matters: up to ~1 deg). */\n\tfunction moonTopo(ms, lat, lon) {\n\t\tconst m = moonPosition(ms);\n\t\tconst s = sunPosition(ms);\n\t\tconst geo = vecFromRaDec(m.ra, m.dec).map((x) => x * m.distKm);\n\t\tconst obs = observerVector(ms, lat, lon);\n\t\tconst topo = [\n\t\t\tgeo[0] - obs[0],\n\t\t\tgeo[1] - obs[1],\n\t\t\tgeo[2] - obs[2]\n\t\t];\n\t\tconst { ra, dec } = raDecFromVec(topo);\n\t\tconst { alt, az } = altAzFromVec(mulMat3Vec(horizonMatrix(lst(ms, lon), lat), topo));\n\t\treturn {\n\t\t\tra,\n\t\t\tdec,\n\t\t\talt,\n\t\t\taz,\n\t\t\tdistKm: Math.hypot(...topo),\n\t\t\t...moonPhase(m, s)\n\t\t};\n\t}\n\t/** Illuminated fraction, phase angle and age from geocentric Moon and Sun (Meeus 48.2-48.4). */\n\tfunction moonPhase(m = null, s = null, ms = Date.now()) {\n\t\tm = m || moonPosition(ms);\n\t\ts = s || sunPosition(ms);\n\t\tconst cosPsi = sin(s.dec) * sin(m.dec) + cos(s.dec) * cos(m.dec) * cos(s.ra - m.ra);\n\t\tconst psi = Math.acos(Math.max(-1, Math.min(1, cosPsi)));\n\t\tconst i = Math.atan2(s.distKm * Math.sin(psi), m.distKm - s.distKm * Math.cos(psi));\n\t\tconst illum = (1 + Math.cos(i)) / 2;\n\t\tconst elong = norm360(m.lon - s.lon);\n\t\tconst age = elong / 360 * 29.530588;\n\t\treturn {\n\t\t\tillum,\n\t\t\tphaseAngle: i / DEG,\n\t\t\telong,\n\t\t\tage,\n\t\t\twaxing: elong < 180,\n\t\t\tphaseName: phaseName(elong)\n\t\t};\n\t}\n\tfunction phaseName(e) {\n\t\tif (e < 10 || e >= 350) return \"New Moon\";\n\t\tif (e < 80) return \"Waxing crescent\";\n\t\tif (e < 100) return \"First quarter\";\n\t\tif (e < 170) return \"Waxing gibbous\";\n\t\tif (e < 190) return \"Full Moon\";\n\t\tif (e < 260) return \"Waning gibbous\";\n\t\tif (e < 280) return \"Last quarter\";\n\t\treturn \"Waning crescent\";\n\t}\n\tfunction sunAltAz(ms, lat, lon) {\n\t\tconst s = sunPosition(ms);\n\t\treturn {\n\t\t\t...s,\n\t\t\t...altAz(s.ra, s.dec, ms, lat, lon)\n\t\t};\n\t}\n\t/**\n\t* Times in [t0, t1] where altitude(t) crosses h0. altFn(ms) -> degrees.\n\t* Coarse sampling then bisection; fine for anything slower than the Moon.\n\t*/\n\tfunction crossings(altFn, t0, t1, h0, stepMin = 10) {\n\t\tconst step = stepMin * 6e4;\n\t\tconst out = [];\n\t\tlet ta = t0;\n\t\tlet fa = altFn(ta) - h0;\n\t\tfor (let tb = t0 + step; tb <= t1 + 1; tb += step) {\n\t\t\tconst fb = altFn(tb) - h0;\n\t\t\tif (fa < 0 !== fb < 0) {\n\t\t\t\tlet [lo, hi, flo] = [\n\t\t\t\t\tta,\n\t\t\t\t\ttb,\n\t\t\t\t\tfa\n\t\t\t\t];\n\t\t\t\tfor (let k = 0; k < 18; k++) {\n\t\t\t\t\tconst mid = (lo + hi) / 2;\n\t\t\t\t\tconst fm = altFn(mid) - h0;\n\t\t\t\t\tif (fm < 0 === flo < 0) [lo, flo] = [mid, fm];\n\t\t\t\t\telse hi = mid;\n\t\t\t\t}\n\t\t\t\tout.push({\n\t\t\t\t\tt: Math.round((lo + hi) / 2),\n\t\t\t\t\trising: fa < 0\n\t\t\t\t});\n\t\t\t}\n\t\t\tta = tb;\n\t\t\tfa = fb;\n\t\t}\n\t\treturn out;\n\t}\n\t/** Start of the noon-to-noon \"night\" window (local mean solar noon) containing ms. */\n\tfunction nightWindowStart(ms, lon) {\n\t\tconst noonOffset = (12 - lon / 15) * 36e5;\n\t\treturn Math.floor((ms - noonOffset) / DAY) * DAY + noonOffset;\n\t}\n\t/**\n\t* Everything about one night at a place: twilight, Sun and Moon events, Moon phase.\n\t* Window runs from local solar noon to the next solar noon. Missing events (polar day/night,\n\t* no astronomical darkness in summer) come back as null.\n\t*/\n\tfunction nightInfo(ms, lat, lon) {\n\t\tconst t0 = nightWindowStart(ms, lon);\n\t\tconst t1 = t0 + DAY;\n\t\tconst sunAlt = (t) => sunAltAz(t, lat, lon).alt;\n\t\tconst first = (list, rising) => list.find((c) => c.rising === rising)?.t ?? null;\n\t\tconst ev = {};\n\t\tfor (const [key, h0] of [\n\t\t\t[\"sun\", -.8333],\n\t\t\t[\"civil\", -6],\n\t\t\t[\"nautical\", -12],\n\t\t\t[\"astro\", -18]\n\t\t]) {\n\t\t\tconst c = crossings(sunAlt, t0, t1, h0, 10);\n\t\t\tev[key] = {\n\t\t\t\tset: first(c, false),\n\t\t\t\trise: first(c, true)\n\t\t\t};\n\t\t}\n\t\tconst moonC = crossings((t) => moonTopo(t, lat, lon).alt, t0, t1, -.8333, 10);\n\t\tconst mid = ev.astro.set && ev.astro.rise ? (ev.astro.set + ev.astro.rise) / 2 : t0 + DAY / 2;\n\t\treturn {\n\t\t\tstart: t0,\n\t\t\tend: t1,\n\t\t\tsunset: ev.sun.set,\n\t\t\tsunrise: ev.sun.rise,\n\t\t\tcivilDusk: ev.civil.set,\n\t\t\tcivilDawn: ev.civil.rise,\n\t\t\tnauticalDusk: ev.nautical.set,\n\t\t\tnauticalDawn: ev.nautical.rise,\n\t\t\tastroDusk: ev.astro.set,\n\t\t\tastroDawn: ev.astro.rise,\n\t\t\tmoonrise: first(moonC, true),\n\t\t\tmoonset: first(moonC, false),\n\t\t\tmoon: moonTopo(mid, lat, lon),\n\t\t\tmidnight: mid\n\t\t};\n\t}\n\t/** The darkest usable window of a night: astronomical darkness, else nautical, else civil. */\n\tfunction darkWindow(info) {\n\t\tif (info.astroDusk && info.astroDawn) return {\n\t\t\tfrom: info.astroDusk,\n\t\t\tto: info.astroDawn,\n\t\t\tkind: \"astronomical\"\n\t\t};\n\t\tif (info.nauticalDusk && info.nauticalDawn) return {\n\t\t\tfrom: info.nauticalDusk,\n\t\t\tto: info.nauticalDawn,\n\t\t\tkind: \"nautical\"\n\t\t};\n\t\tif (info.civilDusk && info.civilDawn) return {\n\t\t\tfrom: info.civilDusk,\n\t\t\tto: info.civilDawn,\n\t\t\tkind: \"civil\"\n\t\t};\n\t\treturn null;\n\t}\n\t// src/lib/figures.js\n\tvar TARGETS = [\n\t\t{\n\t\t\tid: \"M42\",\n\t\t\tname: \"Orion Nebula\",\n\t\t\tkind: \"nebula\",\n\t\t\tra: 83.822,\n\t\t\tdec: -5.391\n\t\t},\n\t\t{\n\t\t\tid: \"M45\",\n\t\t\tname: \"Pleiades\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 56.75,\n\t\t\tdec: 24.117\n\t\t},\n\t\t{\n\t\t\tid: \"M31\",\n\t\t\tname: \"Andromeda Galaxy\",\n\t\t\tkind: \"galaxy\",\n\t\t\tra: 10.685,\n\t\t\tdec: 41.269\n\t\t},\n\t\t{\n\t\t\tid: \"M44\",\n\t\t\tname: \"Beehive Cluster\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 130.1,\n\t\t\tdec: 19.667\n\t\t},\n\t\t{\n\t\t\tid: \"M13\",\n\t\t\tname: \"Great Hercules Cluster\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 250.424,\n\t\t\tdec: 36.461\n\t\t},\n\t\t{\n\t\t\tid: \"M57\",\n\t\t\tname: \"Ring Nebula\",\n\t\t\tkind: \"nebula\",\n\t\t\tra: 283.396,\n\t\t\tdec: 33.029\n\t\t},\n\t\t{\n\t\t\tid: \"M27\",\n\t\t\tname: \"Dumbbell Nebula\",\n\t\t\tkind: \"nebula\",\n\t\t\tra: 299.902,\n\t\t\tdec: 22.721\n\t\t},\n\t\t{\n\t\t\tid: \"M8\",\n\t\t\tname: \"Lagoon Nebula\",\n\t\t\tkind: \"nebula\",\n\t\t\tra: 270.925,\n\t\t\tdec: -24.383\n\t\t},\n\t\t{\n\t\t\tid: \"M51\",\n\t\t\tname: \"Whirlpool Galaxy\",\n\t\t\tkind: \"galaxy\",\n\t\t\tra: 202.47,\n\t\t\tdec: 47.195\n\t\t},\n\t\t{\n\t\t\tid: \"M81\",\n\t\t\tname: \"Bode's Galaxy\",\n\t\t\tkind: \"galaxy\",\n\t\t\tra: 148.888,\n\t\t\tdec: 69.065\n\t\t},\n\t\t{\n\t\t\tid: \"M33\",\n\t\t\tname: \"Triangulum Galaxy\",\n\t\t\tkind: \"galaxy\",\n\t\t\tra: 23.462,\n\t\t\tdec: 30.66\n\t\t},\n\t\t{\n\t\t\tid: \"NGC 869\",\n\t\t\tname: \"Double Cluster\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 34.75,\n\t\t\tdec: 57.13\n\t\t},\n\t\t{\n\t\t\tid: \"M35\",\n\t\t\tname: \"M35 in Gemini\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 92.225,\n\t\t\tdec: 24.333\n\t\t},\n\t\t{\n\t\t\tid: \"M1\",\n\t\t\tname: \"Crab Nebula\",\n\t\t\tkind: \"nebula\",\n\t\t\tra: 83.633,\n\t\t\tdec: 22.015\n\t\t},\n\t\t{\n\t\t\tid: \"M22\",\n\t\t\tname: \"M22 in Sagittarius\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 279.1,\n\t\t\tdec: -23.905\n\t\t},\n\t\t{\n\t\t\tid: \"M11\",\n\t\t\tname: \"Wild Duck Cluster\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 282.77,\n\t\t\tdec: -6.27\n\t\t},\n\t\t{\n\t\t\tid: \"M3\",\n\t\t\tname: \"M3 in Canes Venatici\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 205.548,\n\t\t\tdec: 28.377\n\t\t},\n\t\t{\n\t\t\tid: \"M15\",\n\t\t\tname: \"M15 in Pegasus\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 322.493,\n\t\t\tdec: 12.167\n\t\t},\n\t\t{\n\t\t\tid: \"NGC 5139\",\n\t\t\tname: \"Omega Centauri\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 201.697,\n\t\t\tdec: -47.48\n\t\t},\n\t\t{\n\t\t\tid: \"NGC 104\",\n\t\t\tname: \"47 Tucanae\",\n\t\t\tkind: \"cluster\",\n\t\t\tra: 6.024,\n\t\t\tdec: -72.081\n\t\t},\n\t\t{\n\t\t\tid: \"NGC 3372\",\n\t\t\tname: \"Carina Nebula\",\n\t\t\tkind: \"nebula\",\n\t\t\tra: 161.265,\n\t\t\tdec: -59.867\n\t\t},\n\t\t{\n\t\t\tid: \"Alb\",\n\t\t\tname: \"Albireo, a gold-and-blue double star\",\n\t\t\tkind: \"double\",\n\t\t\tra: 292.68,\n\t\t\tdec: 27.96\n\t\t},\n\t\t{\n\t\t\tid: \"Miz\",\n\t\t\tname: \"Mizar and Alcor\",\n\t\t\tkind: \"double\",\n\t\t\tra: 200.981,\n\t\t\tdec: 54.925\n\t\t}\n\t];\n\t// src/lib/clearsky.js\n\tvar SITE = {\n\t\tname: \"Umbrafell Observatory\",\n\t\tlat: 54.65,\n\t\tlon: -2.35,\n\t\ttz: \"Europe/London\"\n\t};\n\tvar RULE = {\n\t\tmaxCloud: 30,\n\t\tmaxRainChance: 20,\n\t\tminClearRun: 3\n\t};\n\tvar HOUR = 36e5;\n\tfunction forecastUrl(lat, lon, days = 8) {\n\t\treturn `https://api.open-meteo.com/v1/forecast?${new URLSearchParams({\n\t\t\tlatitude: lat.toFixed(2),\n\t\t\tlongitude: lon.toFixed(2),\n\t\t\thourly: \"cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation_probability\",\n\t\t\ttimezone: \"GMT\",\n\t\t\tforecast_days: String(days)\n\t\t})}`;\n\t}\n\t/** Open-Meteo JSON (timezone=GMT) -> [{ t, cloud, low, mid, high, rain }] */\n\tfunction parseHourly(json) {\n\t\tconst h = json?.hourly;\n\t\tif (!h?.time?.length) throw new Error(\"No hourly forecast in response\");\n\t\treturn h.time.map((s, i) => ({\n\t\t\tt: Date.parse(s.endsWith(\"Z\") ? s : `${s}Z`),\n\t\t\tcloud: h.cloud_cover[i],\n\t\t\tlow: h.cloud_cover_low?.[i] ?? null,\n\t\t\tmid: h.cloud_cover_mid?.[i] ?? null,\n\t\t\thigh: h.cloud_cover_high?.[i] ?? null,\n\t\t\train: h.precipitation_probability?.[i] ?? 0\n\t\t})).filter((x) => Number.isFinite(x.t) && Number.isFinite(x.cloud));\n\t}\n\tvar isClear = (h) => h.cloud <= RULE.maxCloud && (h.rain ?? 0) <= RULE.maxRainChance;\n\t/** Everything needed to rank one night or decide on an alert. */\n\tfunction assessNight(ms, hourly, lat, lon) {\n\t\tconst info = nightInfo(ms, lat, lon);\n\t\tconst win = darkWindow(info);\n\t\tconst byHour = new Map(hourly.map((h) => [Math.floor(h.t / HOUR), h]));\n\t\tconst hours = [];\n\t\tif (win) for (let t = Math.ceil(win.from / HOUR) * HOUR; t < win.to; t += HOUR) {\n\t\t\tconst f = byHour.get(t / HOUR);\n\t\t\tif (!f) continue;\n\t\t\tconst m = moonTopo(t, lat, lon);\n\t\t\thours.push({\n\t\t\t\t...f,\n\t\t\t\tt,\n\t\t\t\tclear: isClear(f),\n\t\t\t\tmoonAlt: m.alt\n\t\t\t});\n\t\t}\n\t\tconst darkHours = win ? (win.to - win.from) / HOUR : 0;\n\t\tlet run = 0, best = 0, runStart = null, bestRun = null;\n\t\tfor (const h of hours) if (h.clear) {\n\t\t\tif (!run) runStart = h.t;\n\t\t\trun++;\n\t\t\tif (run > best) [best, bestRun] = [run, {\n\t\t\t\tfrom: Math.max(runStart, win.from),\n\t\t\t\tto: Math.min(h.t + HOUR, win.to)\n\t\t\t}];\n\t\t} else run = 0;\n\t\tconst clearHours = hours.filter((h) => h.clear).length;\n\t\tconst covered = hours.length;\n\t\tconst meanCloud = covered ? hours.reduce((s, h) => s + h.cloud, 0) / covered : null;\n\t\tconst moonUpFrac = covered ? hours.filter((h) => h.moonAlt > 0).length / covered : 0;\n\t\tconst illum = info.moon.illum;\n\t\tconst clearFrac = covered ? clearHours / covered : 0;\n\t\tconst moonDark = 1 - illum * moonUpFrac;\n\t\tconst moonGood = moonUpFrac > 0 ? moonUpFrac * (1 - Math.min(1, Math.abs(illum - .55) / .55)) : 0;\n\t\tconst score = {\n\t\t\t\"first-light\": Math.round(100 * clearFrac * (.85 + .15 * moonDark)),\n\t\t\t\"deep-sky\": Math.round(100 * clearFrac * (.25 + .75 * moonDark)),\n\t\t\t\"moon-planets\": Math.round(100 * clearFrac * (.35 + .65 * moonGood)),\n\t\t\tastrophoto: Math.round(100 * clearFrac * (.2 + .8 * moonDark))\n\t\t};\n\t\tconst alert = covered > 0 && best >= RULE.minClearRun;\n\t\tconst verdict = !covered ? \"No forecast yet\" : clearFrac >= .8 ? \"Excellent\" : best >= RULE.minClearRun ? \"Good\" : clearHours >= 1 ? \"Patchy\" : \"Cloudy\";\n\t\treturn {\n\t\t\tnight: info.start,\n\t\t\tinfo,\n\t\t\twindow: win,\n\t\t\tdarkHours,\n\t\t\thours,\n\t\t\tcovered,\n\t\t\tclearHours,\n\t\t\tlongestClear: best,\n\t\t\tbestRun,\n\t\t\tmeanCloud,\n\t\t\tclearFrac,\n\t\t\tmoonUpFrac,\n\t\t\tillum,\n\t\t\tmoonDark,\n\t\t\tscore,\n\t\t\talert,\n\t\t\tverdict\n\t\t};\n\t}\n\t/** Assess the next `count` nights starting with tonight. */\n\tfunction assessNights(hourly, lat, lon, count = 7, from = Date.now()) {\n\t\tconst first = nightWindowStart(from, lon);\n\t\treturn Array.from({ length: count }, (_, i) => assessNight(first + i * 864e5 + 3 * HOUR, hourly, lat, lon));\n\t}\n\t/** Showpiece targets above minAlt degrees at a time, highest first. */\n\tfunction targetsAt(ms, lat, lon, minAlt = 30) {\n\t\treturn TARGETS.map((t) => ({\n\t\t\t...t,\n\t\t\t...altAzJ2000(t.ra, t.dec, ms, lat, lon)\n\t\t})).filter((t) => t.alt >= minAlt).sort((a, b) => b.alt - a.alt);\n\t}\n\tvar fmtTime = (ms, tz) => new Intl.DateTimeFormat(\"en-GB\", {\n\t\thour: \"2-digit\",\n\t\tminute: \"2-digit\",\n\t\ttimeZone: tz\n\t}).format(ms);\n\tvar fmtDay = (ms, tz) => new Intl.DateTimeFormat(\"en-GB\", {\n\t\tweekday: \"long\",\n\t\tday: \"numeric\",\n\t\tmonth: \"long\",\n\t\ttimeZone: tz\n\t}).format(ms);\n\t/** The email a subscriber gets on a clear afternoon. Plain text and simple HTML. */\n\tfunction composeAlert(a, site = SITE) {\n\t\tconst tz = site.tz;\n\t\tconst run = a.bestRun;\n\t\tconst targets = targetsAt(run ? (run.from + run.to) / 2 : a.info.midnight, site.lat, site.lon, 30).slice(0, 4).map((t) => t.name);\n\t\tconst moon = a.info.moon;\n\t\tconst pct = Math.round(moon.illum * 100);\n\t\tconst moonLine = moon.illum < .15 ? `The Moon is a ${pct}% ${moon.phaseName.toLowerCase()} and barely matters.` : a.moonUpFrac < .3 ? `The Moon (${pct}% lit) is down for most of the dark hours.` : `The Moon is ${pct}% lit and up for much of the night: a good night for the Moon and planets, a poor one for faint galaxies.`;\n\t\tconst day = fmtDay(a.night + 6 * HOUR, tz);\n\t\tconst subject = `Clear tonight at Umbrafell: ${fmtTime(run.from, tz)}–${fmtTime(run.to, tz)}`;\n\t\tconst lines = [\n\t\t\t`${day}: the forecast shows ${a.longestClear} clear dark hours in a row, from ${fmtTime(run.from, tz)} to ${fmtTime(run.to, tz)} (cloud ${Math.round(a.meanCloud)}% on average through the night).`,\n\t\t\tmoonLine,\n\t\t\ttargets.length ? `High in the sky then: ${targets.join(\", \")}.` : \"\",\n\t\t\t`Full darkness from ${fmtTime(a.window.from, tz)} to ${fmtTime(a.window.to, tz)} (${a.window.kind} twilight).`\n\t\t].filter(Boolean);\n\t\treturn {\n\t\t\tsubject,\n\t\t\ttext: `${lines.join(\"\\n\\n\")}\\n\\nBook a night: https://yuki638.github.io/umbrafell/book/\\n\\nYou get this because you asked for clear-sky alerts. Umbrafell is a fictional observatory, a Yuki Works concept.`,\n\t\t\thtml: `<div style=\"font-family:Georgia,serif;color:#1b1b22\"><h1 style=\"font-weight:400\">${esc(subject)}</h1>${lines.map((l) => `<p>${esc(l)}</p>`).join(\"\")}<p><a href=\"https://yuki638.github.io/umbrafell/book/\">Book a night</a></p><p style=\"color:#666;font-size:12px\">Umbrafell is a fictional observatory, a Yuki Works concept.</p></div>`,\n\t\t\ttargets,\n\t\t\tlines\n\t\t};\n\t}\n\tvar esc = (s) => String(s).replace(/[&<>\"]/g, (c) => ({\n\t\t\"&\": \"&amp;\",\n\t\t\"<\": \"&lt;\",\n\t\t\">\": \"&gt;\",\n\t\t\"\\\"\": \"&quot;\"\n\t})[c]);\n\texports.RULE = RULE;\n\texports.SITE = SITE;\n\texports.assessNight = assessNight;\n\texports.assessNights = assessNights;\n\texports.composeAlert = composeAlert;\n\texports.fmtDay = fmtDay;\n\texports.fmtTime = fmtTime;\n\texports.forecastUrl = forecastUrl;\n\texports.parseHourly = parseHourly;\n\texports.targetsAt = targetsAt;\n\treturn exports;\n})({});\n\nconst forecast = $input.first().json;\nconst hourly = UmbrafellSky.parseHourly(forecast);\nconst [night] = UmbrafellSky.assessNights(hourly, UmbrafellSky.SITE.lat, UmbrafellSky.SITE.lon, 1, Date.now());\nconst email = night.alert ? UmbrafellSky.composeAlert(night) : null;\nreturn [{\n  json: {\n    alert: night.alert,\n    verdict: night.verdict,\n    clearHours: night.clearHours,\n    darkHoursCovered: night.covered,\n    longestClearRun: night.longestClear,\n    moonPercent: Math.round(night.info.moon.illum * 100),\n    darkFrom: night.window ? new Date(night.window.from).toISOString() : null,\n    darkTo: night.window ? new Date(night.window.to).toISOString() : null,\n    subject: email ? email.subject : '',\n    text: email ? email.text : '',\n    html: email ? email.html : '',\n  },\n}];"
+      }
+    },
+    {
+      "id": "5b1e0d6a-0005-4c1f-9a3e-0c0ffee00005",
+      "name": "Clear for 3 hours?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b1e0d6a-0101-4c1f-9a3e-0c0ffee00101",
+              "leftValue": "={{ $json.alert }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b1e0d6a-0006-4c1f-9a3e-0c0ffee00006",
+      "name": "Subscribers (sample)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Sample list so the workflow runs out of the box. Replace this node with your real, opted-in list\n// (Google Sheets, Airtable, Postgres...) that outputs one item per subscriber with an \"email\" field.\nconst email = $('Darkness, Moon and cloud').first().json;\nconst list = ['ada@example.com', 'carl@example.com', 'vera@example.com', 'henrietta@example.com'];\nreturn list.map((to) => ({ json: { to, subject: email.subject, text: email.text, html: email.html } }));"
+      }
+    },
+    {
+      "id": "5b1e0d6a-0007-4c1f-9a3e-0c0ffee00007",
+      "name": "Dry run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b1e0d6a-0102-4c1f-9a3e-0c0ffee00102",
+              "leftValue": "={{ $('Settings').first().json.dryRun }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b1e0d6a-0008-4c1f-9a3e-0c0ffee00008",
+      "name": "Log instead of sending",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "5b1e0d6a-0009-4c1f-9a3e-0c0ffee00009",
+      "name": "Send email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "fromEmail": "={{ $('Settings').first().json.fromEmail }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $json.text }}",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "",
+          "name": "SMTP account (add your own)"
+        }
+      }
+    },
+    {
+      "id": "5b1e0d6a-0010-4c1f-9a3e-0c0ffee00010",
+      "name": "Stay quiet tonight",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        420
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Every afternoon": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Open-Meteo forecast",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open-Meteo forecast": {
+      "main": [
+        [
+          {
+            "node": "Darkness, Moon and cloud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Darkness, Moon and cloud": {
+      "main": [
+        [
+          {
+            "node": "Clear for 3 hours?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear for 3 hours?": {
+      "main": [
+        [
+          {
+            "node": "Subscribers (sample)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stay quiet tonight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subscribers (sample)": {
+      "main": [
+        [
+          {
+            "node": "Dry run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry run?": {
+      "main": [
+        [
+          {
+            "node": "Log instead of sending",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

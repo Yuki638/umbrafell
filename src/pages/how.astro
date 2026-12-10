@@ -1,0 +1,119 @@
+---
+import Base from '../layouts/Base.astro';
+const repo = 'https://github.com/Yuki638/umbrafell';
+const checks = [
+  ['Moon, apparent RA/Dec', 'JPL Horizons', '4″'],
+  ['Moon, altitude and azimuth from Umbrafell', 'JPL Horizons', '11″'],
+  ['Moon, illuminated fraction', 'JPL Horizons', '6.93 % vs 6.93 %'],
+  ['Sun, apparent RA/Dec', 'JPL Horizons', '8″'],
+  ['Jupiter, position · magnitude', 'JPL Horizons', '1.8′ · −2.28 vs −2.27'],
+  ['Saturn, position · magnitude', 'JPL Horizons', '4.5′ · 0.67 vs 0.66'],
+  ['Five bright stars, altitude and azimuth', 'astropy 8.0.3', '≤ 25″'],
+  ['Sunrise, sunset, civil dusk', 'US Naval Observatory', '≤ 1 min'],
+  ['Moonrise, moonset', 'US Naval Observatory', '0 min'],
+];
+---
+<Base title="How it works · Umbrafell Observatory" description="The maths and data behind Umbrafell's live sky, Moon, forecast and alerts, checked against JPL Horizons, the US Naval Observatory and astropy." page="how">
+  <article class="how">
+    <header class="how__head wrap">
+      <p class="eyebrow"><span class="dot"></span>How it works</p>
+      <h1 class="h2">Real sky, <em>fictional</em> observatory.</h1>
+      <p class="lede">Umbrafell does not exist: its dome, sessions, prices and seats are made up to show what a small observatory could have. The sky does not. Every star, the Moon, the planets and the weather on this site are computed or fetched live, and the maths is checked against the references astronomers use.</p>
+    </header>
+
+    <section class="how__sec wrap" aria-labelledby="h-sky">
+      <p class="how__n mono">01</p>
+      <div>
+        <h2 class="h3" id="h-sky">The sky in your browser</h2>
+        <p>The 9,096 stars come from the <a href="https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html">Yale Bright Star Catalogue (BSC5P)</a> at NASA HEASARC, with each star moved by its proper motion to 2027 and packed into a 91 KB binary file. In the browser they are precessed to tonight’s date, turned into altitude and azimuth with the local sidereal time, and drawn with WebGL 2 in a stereographic projection, the same one planetarium software uses, because it keeps constellations the right shape out to the edges.</p>
+        <p>Colour comes from each star’s B−V index, turned into a temperature (Ballesteros’ formula) and then into the colour of a body at that temperature, so Betelgeuse is orange and Rigel blue-white. Brightness follows the catalogue magnitude, dimmed near the horizon by the extra air the light crosses, and the faintest star you can see moves with twilight, moonlight and zoom. Stars twinkle more near the horizon; planets don’t twinkle. The constellation figures were traced for this site from the stars’ Bayer letters. The Milky Way is a hand-built model laid out in galactic coordinates, with the Great Rift and the Coalsack: an artist’s impression in the right place, not a photograph.</p>
+      </div>
+    </section>
+
+    <section class="how__sec wrap" aria-labelledby="h-moon">
+      <p class="how__n mono">02</p>
+      <div>
+        <h2 class="h3" id="h-moon">Sun, Moon and planets</h2>
+        <p>Positions use Jean Meeus’ <cite>Astronomical Algorithms</cite>: sidereal time (chapter 12), precession (21), the Sun (25), the Moon with its full periodic terms (47) and its phase (48). The Moon is corrected for parallax, because from a hillside it sits up to a degree away from where it would be seen from the centre of the Earth. Planets come from JPL’s published orbital elements. Rise, set and twilight times are found by sampling the night and closing in on each crossing.</p>
+        <p>The Moon on the live sky is drawn about three times its real size so its phase reads on a phone. Everything else is to scale.</p>
+      </div>
+    </section>
+
+    <section class="how__sec wrap" aria-labelledby="h-check">
+      <p class="how__n mono">03</p>
+      <div>
+        <h2 class="h3" id="h-check">Checked against the references</h2>
+        <p>For Umbrafell (54.65° N, 2.35° W) at 20:00 UTC on 11 December 2026, compared with JPL Horizons, the US Naval Observatory’s rise/set service and astropy. For scale, the full Moon is about 1,800″ (30′) across. These checks run as automated tests on every deploy.</p>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <caption class="sr-only">Accuracy against reference sources</caption>
+            <thead><tr><th scope="col">Quantity</th><th scope="col">Reference</th><th scope="col">Difference</th></tr></thead>
+            <tbody>
+              {checks.map(([q, r, d]) => <tr><th scope="row">{q}</th><td>{r}</td><td class="mono">{d}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+        <p class="sample-note">Not modelled: atmospheric refraction on positions (rise and set times do use the standard horizon correction), annual aberration and nutation for stars (up to about 30″), and the brightness of Saturn’s rings beyond 2026–28.</p>
+      </div>
+    </section>
+
+    <section class="how__sec wrap" aria-labelledby="h-cloud">
+      <p class="how__n mono">04</p>
+      <div>
+        <h2 class="h3" id="h-cloud">Cloud, scores and alerts</h2>
+        <p>The forecast is <a href="https://open-meteo.com/">Open-Meteo</a>’s hourly total, low, mid and high cloud and chance of rain. An hour counts as clear at 30 % cloud or less and a 20 % chance of rain or less. Only the dark hours count: from astronomical dusk to dawn, or nautical twilight in midsummer, when the sky at this latitude never gets fully dark.</p>
+        <p>Each night gets a score for each session: the share of dark hours that are clear, weighted by the Moon. Moonlight costs a deep-sky night most of its points and helps a Moon-and-planets night. The <a href="../alerts/">clear-sky alert</a> writes only when there are three clear dark hours in a row. The same code runs in the browser, in a GitHub Action and in an n8n workflow; the <a href={`${repo}/tree/main/automation`}>automation folder</a> has the setup.</p>
+      </div>
+    </section>
+
+    <section class="how__sec wrap" aria-labelledby="h-honest">
+      <p class="how__n mono">05</p>
+      <div>
+        <h2 class="h3" id="h-honest">What is real and what is not</h2>
+        <ul class="how__list">
+          <li><b>Real:</b> the star catalogue, the positions of the Sun, Moon and planets, rise and set times, and the live cloud forecast.</li>
+          <li><b>Made up:</b> the observatory itself (its coordinates are a real, empty hillside in the North Pennines), its sessions, prices and available seats.</li>
+          <li><b>AI-generated:</b> the three photographs of the dome, the telescope and the eyepiece.</li>
+          <li><b>Never sent:</b> nothing you type into the booking or alert forms leaves your browser. The place you pick for the live sky is kept only in your browser’s storage, and location access is asked for only if you choose “use my location”.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="how__sec wrap" aria-labelledby="h-credits">
+      <p class="how__n mono">06</p>
+      <div>
+        <h2 class="h3" id="h-credits">Data and credits</h2>
+        <ul class="how__list">
+          <li>Stars: Yale Bright Star Catalogue, 5th revised edition (Hoffleit &amp; Warren), via NASA HEASARC. U.S. Government work.</li>
+          <li>Weather: <a href="https://open-meteo.com/">Open-Meteo.com</a>, licensed CC BY 4.0.</li>
+          <li>Methods: J. Meeus, <cite>Astronomical Algorithms</cite> (2nd ed.); E. M. Standish, <cite>Keplerian Elements for Approximate Positions of the Major Planets</cite> (JPL); F. J. Ballesteros (2012) for star colours.</li>
+          <li>Checks: <a href="https://ssd.jpl.nasa.gov/horizons/">JPL Horizons</a>, <a href="https://aa.usno.navy.mil/data/RS_OneDay">USNO</a>, <a href="https://www.astropy.org/">astropy</a>.</li>
+          <li>Type: Instrument Serif, Inter Tight and JetBrains Mono, all under the SIL Open Font License.</li>
+          <li>Design and build: Yuki Works. <a href={repo}>Source code on GitHub</a>.</li>
+        </ul>
+      </div>
+    </section>
+  </article>
+</Base>
+
+<style>
+  .how { padding: clamp(8rem, 13vw, 11rem) var(--pad) clamp(4rem, 8vw, 7rem);
+    background: radial-gradient(90% 50% at 85% -5%, rgba(40, 52, 96, 0.35), transparent 60%), var(--ink); }
+  .how__head { display: grid; gap: 1.2rem; margin-bottom: clamp(3rem, 7vw, 5rem); }
+  .how__head .lede { margin: 0; max-width: 44rem; }
+  .how__sec { display: grid; grid-template-columns: 7rem minmax(0, 46rem); gap: 1rem 2rem; padding: clamp(2rem, 4vw, 3rem) 0; border-top: 1px solid var(--line); }
+  .how__n { margin: 0.4rem 0 0; color: var(--red); font-size: 0.75rem; }
+  .how__sec p, .how__list { color: var(--dim); }
+  .how__sec h2 { margin-bottom: 1rem; }
+  .how__sec a { color: var(--ivory); text-underline-offset: 3px; }
+  .how__list { padding-left: 1.1rem; display: grid; gap: 0.5rem; }
+  .how__list b { color: var(--ivory); font-weight: 500; }
+  .tbl-wrap { overflow-x: auto; margin: 1.4rem 0; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 30rem; }
+  .tbl th, .tbl td { text-align: left; padding: 0.7rem 0.8rem 0.7rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .tbl thead th { font: 500 0.68rem/1.3 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+  .tbl tbody th { font-weight: 400; color: var(--ivory); }
+  .tbl td { color: var(--dim); }
+  .tbl td.mono { color: var(--moon); white-space: nowrap; }
+  @media (max-width: 760px) { .how__sec { grid-template-columns: 1fr; } }
+</style>

@@ -1,0 +1,27 @@
+name: Clear-sky alert
+
+# Every afternoon: is tonight clear enough at Umbrafell to tell subscribers?
+# 15:00 UTC is 15:00 in a UK winter and 16:00 in summer, before dusk either way.
+on:
+  schedule:
+    - cron: '0 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # No npm install needed: the script only uses Node built-ins and the shared src/lib code.
+      - run: node automation/clear-sky-alert.mjs
+        env:
+          # The public demo never sends email. To go live, follow automation/README.md:
+          # set ALERT_MODE to "send" and add RESEND_API_KEY, ALERT_FROM and ALERT_SUBSCRIBERS as secrets.
+          ALERT_MODE: dry-run

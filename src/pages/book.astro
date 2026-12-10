@@ -1,0 +1,152 @@
+---
+import Base from '../layouts/Base.astro';
+import '../styles/book.css';
+import { SESSIONS } from '../lib/sessions.js';
+---
+<Base title="Book a night · Umbrafell Observatory" description="Pick a telescope session and a night ranked by the live cloud forecast and the Moon, then get a sky ticket and a calendar file. Sample booking for a fictional observatory." page="book">
+  <section class="bk">
+    <div class="wrap">
+      <header class="bk__head">
+        <p class="eyebrow"><span class="dot"></span>Book a night · sample booking</p>
+        <h1 class="h2">Choose your <em>dark.</em></h1>
+        <p class="lede">Pick a session and we rank the next seven nights for it, using the live cloud forecast and the Moon. Seats and prices are sample data. Nothing is charged, stored or sent.</p>
+        <ol class="steps" id="steps" aria-label="Booking steps">
+          <li data-step="1" aria-current="step"><span class="mono">01</span> Session</li>
+          <li data-step="2"><span class="mono">02</span> Night</li>
+          <li data-step="3"><span class="mono">03</span> Details</li>
+          <li data-step="4"><span class="mono">04</span> Ticket</li>
+        </ol>
+      </header>
+
+      <div class="bk__grid">
+        <div class="bk__main">
+          <!-- 1 · session -->
+          <section class="step" id="step-1" aria-labelledby="s1-h">
+            <h2 class="h3" id="s1-h" tabindex="-1">What kind of night?</h2>
+            <fieldset class="picks">
+              <legend class="sr-only">Session</legend>
+              {SESSIONS.map((s, i) => (
+                <label class="pick">
+                  <input type="radio" name="session" value={s.id} checked={i === 0} />
+                  <span class="pick__n mono">0{i + 1}</span>
+                  <span class="pick__name">{s.name}</span>
+                  <span class="pick__blurb">{s.blurb}</span>
+                  <span class="pick__meta mono">{s.minutes >= 120 ? `${s.minutes / 60} hours` : `${s.minutes} min`} · {s.guests === 2 ? 'private, 1–2' : `up to ${s.guests}`} · £{s.price} sample price</span>
+                  <span class="chip">Best: {s.best}</span>
+                </label>
+              ))}
+            </fieldset>
+            <div class="step__nav"><button class="btn btn--solid" type="button" data-go="2">Find a night <span aria-hidden="true">→</span></button></div>
+          </section>
+
+          <!-- 2 · night -->
+          <section class="step" id="step-2" aria-labelledby="s2-h" hidden>
+            <div class="step__top">
+              <h2 class="h3" id="s2-h" tabindex="-1">Seven nights, best first</h2>
+              <div class="seg" role="group" aria-label="Order nights by">
+                <button type="button" class="seg__b" data-sort="sky" aria-pressed="true">Best sky</button>
+                <button type="button" class="seg__b" data-sort="date" aria-pressed="false">Date</button>
+              </div>
+            </div>
+            <p class="sample-note" id="nights-note">Fetching the forecast for Umbrafell…</p>
+            <fieldset class="nights-fs">
+              <legend class="sr-only">Night</legend>
+              <ol class="nights" id="nights"></ol>
+            </fieldset>
+            <p class="field__err" id="night-err" hidden>Pick a night with seats left.</p>
+            <div class="step__nav">
+              <button class="btn" type="button" data-go="1"><span aria-hidden="true">←</span> Session</button>
+              <button class="btn btn--solid" type="button" data-go="3">Your details <span aria-hidden="true">→</span></button>
+            </div>
+          </section>
+
+          <!-- 3 · details -->
+          <section class="step" id="step-3" aria-labelledby="s3-h" hidden>
+            <h2 class="h3" id="s3-h" tabindex="-1">Who is coming?</h2>
+            <form id="details" class="form" novalidate>
+              <div class="field">
+                <label for="f-name">Name</label>
+                <input id="f-name" name="name" autocomplete="name" required maxlength="80" aria-describedby="e-name" />
+                <p class="field__err" id="e-name" hidden>Tell us who to put on the list.</p>
+              </div>
+              <div class="field">
+                <label for="f-email">Email <span class="sample-note">(never sent anywhere)</span></label>
+                <input id="f-email" name="email" type="email" autocomplete="email" required maxlength="120" aria-describedby="e-email" />
+                <p class="field__err" id="e-email" hidden>That email doesn’t look complete.</p>
+              </div>
+              <div class="field">
+                <span class="label" id="l-guests">Guests</span>
+                <div class="stepper" role="group" aria-labelledby="l-guests">
+                  <button type="button" class="tool tool--icon" data-guests="-1" aria-label="One fewer guest">−</button>
+                  <output id="f-guests" class="num" aria-live="polite">2</output>
+                  <button type="button" class="tool tool--icon" data-guests="1" aria-label="One more guest">+</button>
+                  <span class="sample-note" id="guests-max"></span>
+                </div>
+              </div>
+              <div class="field">
+                <label for="f-note">Anything we should know? <span class="sample-note">(optional)</span></label>
+                <textarea id="f-note" name="note" rows="3" maxlength="400" placeholder="Access needs, a first telescope, a birthday under the stars…"></textarea>
+              </div>
+              <label class="check">
+                <input type="checkbox" id="f-red" required aria-describedby="e-red" />
+                <span>I’ll keep to red light on the dome floor, so everyone keeps their night vision.</span>
+              </label>
+              <p class="field__err" id="e-red" hidden>Please agree to the red-light rule.</p>
+              <div class="step__nav">
+                <button class="btn" type="button" data-go="2"><span aria-hidden="true">←</span> Night</button>
+                <button class="btn btn--solid" type="submit">Confirm sample booking</button>
+              </div>
+              <p class="sample-note">This is a demo. Pressing confirm stores nothing and sends nothing.</p>
+            </form>
+          </section>
+
+          <!-- 4 · ticket -->
+          <section class="step" id="step-4" aria-labelledby="s4-h" hidden>
+            <p class="eyebrow"><span class="dot"></span>Sample booking confirmed</p>
+            <h2 class="h3" id="s4-h" tabindex="-1">See you under <em>the dark.</em></h2>
+            <article class="ticket" id="ticket" aria-label="Your sky ticket">
+              <div class="ticket__chart">
+                <canvas id="chart" width="560" height="560" role="img" aria-label="Chart of the sky over Umbrafell at the start of your session"></canvas>
+                <p class="ticket__cap mono" id="chart-cap"></p>
+              </div>
+              <div class="ticket__body">
+                <p class="ticket__admit mono" id="t-admit"></p>
+                <p class="ticket__name" id="t-session"></p>
+                <dl class="ticket__dl">
+                  <div><dt>Night</dt><dd id="t-night"></dd></div>
+                  <div><dt>Time</dt><dd id="t-time"></dd></div>
+                  <div><dt>Moon</dt><dd id="t-moon"></dd></div>
+                  <div><dt>Overhead</dt><dd id="t-see"></dd></div>
+                  <div><dt>Place</dt><dd>Umbrafell Observatory · 54.65° N, 2.35° W</dd></div>
+                  <div><dt>Reference</dt><dd class="mono" id="t-ref"></dd></div>
+                </dl>
+                <p class="ticket__fine sample-note">Sample booking for a fictional observatory. Nothing was charged, stored or sent.</p>
+              </div>
+            </article>
+            <div class="step__nav">
+              <button class="btn btn--solid" type="button" id="ics"><span class="lamp" aria-hidden="true"></span>Add to calendar (.ics)</button>
+              <button class="btn" type="button" data-go="1" data-reset>Book another night</button>
+            </div>
+          </section>
+        </div>
+
+        <aside class="bk__sum" aria-labelledby="sum-h">
+          <p class="eyebrow" id="sum-h">Your night</p>
+          <dl class="sum" aria-live="polite">
+            <div><dt>Session</dt><dd id="sum-session">—</dd></div>
+            <div><dt>Night</dt><dd id="sum-night">—</dd></div>
+            <div><dt>Starts</dt><dd id="sum-time">—</dd></div>
+            <div><dt>Sky</dt><dd id="sum-sky">—</dd></div>
+            <div><dt>Guests</dt><dd id="sum-guests">2</dd></div>
+            <div class="sum__total"><dt>Sample total</dt><dd id="sum-total">—</dd></div>
+          </dl>
+          <p class="sample-note">Prices and seats are sample data for a fictional observatory.</p>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    import '../scripts/booking.js';
+  </script>
+</Base>

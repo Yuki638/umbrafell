@@ -1,0 +1,170 @@
+---
+import Base from '../layouts/Base.astro';
+import { Image } from 'astro:assets';
+import '../styles/home.css';
+import dome from '../assets/dome.png';
+import telescope from '../assets/telescope.png';
+import eyepiece from '../assets/eyepiece.png';
+import { SESSIONS } from '../lib/sessions.js';
+const base = import.meta.env.BASE_URL;
+---
+<Base title="Umbrafell Observatory · the real sky above you, tonight" description="A dark-sky observatory (fictional) with a live sky computed for your place and time, a seven-night cloud forecast, telescope sessions and a clear-sky alert. A Yuki Works concept.">
+  <section class="hero" id="sky" aria-labelledby="hero-title" data-names="on">
+    <div class="sky">
+      <canvas id="sky-canvas" tabindex="0" aria-label="Interactive sky. Drag or use the arrow keys to look around, plus and minus to zoom, tap a star to identify it." aria-describedby="sky-desc"></canvas>
+      <div class="sky__labels" aria-hidden="true"></div>
+      <div class="sky__reticle" aria-hidden="true"></div>
+      <p class="sky__adapt" aria-hidden="true">Let your eyes adjust</p>
+      <div class="sky__card" id="sky-card" hidden></div>
+    </div>
+    <div class="hero__scrim" aria-hidden="true"></div>
+    <div class="hero__copy">
+      <p class="eyebrow"><span class="dot"></span>Live sky · <span id="sky-place">Umbrafell Observatory</span><span class="hide-sm"> · <span id="sky-coords" class="mono">54.65° N · 2.35° W</span></span></p>
+      <h1 class="display" id="hero-title">Come for <em>the&nbsp;dark.</em></h1>
+      <p class="lede">The real sky above <span data-place-name>Umbrafell</span> at this minute: 9,096 catalogued stars, the Moon and the planets, computed in your browser. Drag to look around, tap a star, scrub the night.</p>
+      <p class="hero__fiction"><span class="chip">Fictional observatory</span> <span class="sample-note">A Yuki Works concept</span></p>
+    </div>
+    <div class="dock" role="group" aria-label="Sky controls">
+      <div class="dock__time">
+        <div class="dock__readout">
+          <span class="live-dot" aria-hidden="true"></span>
+          <output id="sky-time" class="num" for="sky-range">—</output>
+          <button class="btn btn--tiny" id="sky-now" type="button" hidden>Back to now</button>
+        </div>
+        <div class="ribbon">
+          <ul class="ribbon__events" id="sky-events" aria-hidden="true"></ul>
+          <div class="ribbon__track" id="sky-ribbon"><div class="ribbon__moon" id="sky-moonband"></div></div>
+          <label class="sr-only" for="sky-range">Time tonight</label>
+          <input type="range" id="sky-range" min="0" max="900" step="5" value="0" />
+          <ul class="ribbon__ticks mono" id="sky-ticks" aria-hidden="true"></ul>
+        </div>
+      </div>
+      <div class="dock__tools">
+        <label class="place-pill">
+          <span class="sr-only">Place</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z" /><circle cx="12" cy="9.5" r="2.4" /></svg>
+          <select id="sky-place-select"></select>
+        </label>
+        <button class="tool" id="sky-lines" type="button" aria-pressed="true">Lines</button>
+        <button class="tool" id="sky-names" type="button" aria-pressed="true">Names</button>
+        <button class="tool tool--icon" id="sky-zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button class="tool tool--icon" id="sky-zoom-in" type="button" aria-label="Zoom in">+</button>
+        <button class="tool tool--wide" id="sky-explore" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg><span>Full screen</span></button>
+      </div>
+      <p class="dock__note sample-note" id="sky-note" aria-live="polite"></p>
+    </div>
+    <p id="sky-desc" class="sr-only" aria-live="polite"></p>
+  </section>
+
+  <section class="section tonight" id="tonight" aria-labelledby="tn-title">
+    <div class="wrap">
+      <header class="tn-head reveal">
+        <p class="eyebrow">Tonight · <span data-place-name>Umbrafell</span></p>
+        <h2 class="h2" id="tn-title">What the night <em>holds</em></h2>
+        <p class="lede" id="tn-date">—</p>
+      </header>
+      <div class="tn-grid">
+        <ol class="tn-events reveal" id="tn-events"></ol>
+        <div class="tn-side">
+          <div class="tn-moon reveal" id="tn-moon"></div>
+          <div class="tn-block reveal">
+            <h3 class="eyebrow">Planets in the dark hours</h3>
+            <ul class="tn-list" id="tn-planets"></ul>
+          </div>
+          <div class="tn-block reveal">
+            <h3 class="eyebrow">High in the sky this evening</h3>
+            <ul class="tn-list" id="tn-targets"></ul>
+          </div>
+          <div class="tn-block reveal">
+            <h3 class="eyebrow">Clouds over <span data-place-name>Umbrafell</span> tonight</h3>
+            <div id="tn-clouds"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--raised obs" id="observatory" aria-labelledby="obs-title">
+    <div class="wrap obs__grid">
+      <div class="obs__text reveal">
+        <p class="eyebrow">The observatory</p>
+        <h2 class="h2" id="obs-title">Six hundred metres up. <em>Not a streetlight</em> for forty kilometres.</h2>
+        <p class="lede">Umbrafell is a single white dome on a bare ridge of the high fells, with a 0.6-metre reflector inside and nothing but heather between you and the horizon. After dusk the only light is red, so your eyes stay dark-adapted all night.</p>
+        <ul class="obs__facts">
+          <li><span class="num">0.6 m</span><small>reflecting telescope</small></li>
+          <li><span class="num">12</span><small>guests at most</small></li>
+          <li><span class="num">Red</span><small>light only after dusk</small></li>
+        </ul>
+        <p class="sample-note">Umbrafell is fictional. The photographs are AI-generated.</p>
+      </div>
+      <figure class="obs__hero reveal">
+        <Image src={dome} alt="A small white observatory dome on a moorland ridge at night, the Milky Way arching overhead and a red lamp over the door." widths={[640, 1000, 1600]} sizes="(max-width: 900px) 100vw, 60vw" loading="lazy" />
+      </figure>
+      <figure class="obs__a reveal">
+        <Image src={telescope} alt="Inside the dome: a large white telescope pointing through the open slit, lit by red work lights." widths={[480, 900]} sizes="(max-width: 900px) 100vw, 40vw" loading="lazy" />
+      </figure>
+      <figure class="obs__b reveal">
+        <Image src={eyepiece} alt="A guest in a wool hat leans to an eyepiece, lit by a dim red torch, breath visible in the cold." widths={[400, 800]} sizes="(max-width: 900px) 100vw, 30vw" loading="lazy" />
+      </figure>
+    </div>
+  </section>
+
+  <section class="section sessions" id="sessions" aria-labelledby="ss-title">
+    <div class="wrap">
+      <header class="ss-head reveal">
+        <p class="eyebrow">Sessions</p>
+        <h2 class="h2" id="ss-title">Four ways to <em>spend the night</em></h2>
+        <p class="sample-note">Sample sessions and prices for a fictional observatory.</p>
+      </header>
+      <ol class="ss-list">
+        {SESSIONS.map((s, i) => (
+          <li class="ss-card reveal" style={`--d:${i * 80}ms`}>
+            <p class="ss-card__n mono">0{i + 1}</p>
+            <h3 class="h3">{s.name}</h3>
+            <p class="ss-card__blurb">{s.blurb}</p>
+            <dl class="ss-card__meta">
+              <div><dt>Length</dt><dd>{s.minutes >= 120 ? `${s.minutes / 60} hours` : `${s.minutes} min`}</dd></div>
+              <div><dt>Group</dt><dd>{s.guests === 2 ? 'Private, 1–2' : `Up to ${s.guests}`}</dd></div>
+              <div><dt>Sample price</dt><dd>£{s.price}</dd></div>
+            </dl>
+            <p class="chip">Best: {s.best}</p>
+            <a class="ss-card__cta" href={`${base}book/?session=${s.id}`}>Find a night <span aria-hidden="true">→</span></a>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </section>
+
+  <section class="section section--raised forecast" id="forecast" aria-labelledby="fc-title">
+    <div class="wrap">
+      <header class="fc-head reveal">
+        <div>
+          <p class="eyebrow">Seven nights at Umbrafell</p>
+          <h2 class="h2" id="fc-title">Pick a <em>clear</em> one.</h2>
+        </div>
+        <p class="lede">Cloud is the only thing that can cancel a night. Here is the live hourly forecast for the dark hours of each night this week, with the Moon alongside.</p>
+      </header>
+      <ol class="fc-list" id="fc-list" aria-live="polite"><li class="night night--loading"><p>Loading the forecast…</p></li></ol>
+      <p class="sample-note" id="fc-updated"></p>
+    </div>
+  </section>
+
+  <section class="section alert-teaser" aria-labelledby="at-title">
+    <div class="wrap at-grid reveal">
+      <div>
+        <p class="eyebrow"><span class="dot"></span>Automation</p>
+        <h2 class="h2" id="at-title">The sky <em>emails first.</em></h2>
+        <p class="lede">Every afternoon a small workflow reads the forecast, works out the darkness and the Moon, and emails subscribers only when tonight will really be clear.</p>
+        <a class="btn btn--solid" href={`${base}alerts/`}><span class="lamp" aria-hidden="true"></span>See the clear-sky alert</a>
+      </div>
+      <ol class="mini-pipe" aria-label="Alert pipeline">
+        <li>16:00 schedule</li><li>Open-Meteo forecast</li><li>Darkness &amp; Moon</li><li>Clear for 3 h?</li><li>Email subscribers</li>
+      </ol>
+    </div>
+  </section>
+
+  <script>
+    import '../scripts/sky-app.js';
+    import '../scripts/home.js';
+  </script>
+</Base>

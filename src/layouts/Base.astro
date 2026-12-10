@@ -1,0 +1,93 @@
+---
+import '../styles/global.css';
+interface Props { title: string; description: string; page?: 'home' | 'book' | 'alerts' | 'how' }
+const { title, description, page = 'home' } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const og = new URL(`${base}og.jpg`, Astro.site).href;
+const links = [
+  ['Sky', `${base}#sky`, 'sky'],
+  ['Tonight', `${base}#tonight`, 'tonight'],
+  ['Sessions', `${base}#sessions`, 'sessions'],
+  ['Forecast', `${base}#forecast`, 'forecast'],
+  ['Clear-sky alert', `${base}alerts/`, 'alerts'],
+  ['How it works', `${base}how/`, 'how'],
+];
+---
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#05060b" />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={og} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>
+      try { if (localStorage.getItem('umbrafell.red') === '1') document.documentElement.setAttribute('data-red', ''); } catch (e) {}
+    </script>
+  </head>
+  <body data-page={page}>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="nav" id="nav">
+      <a class="brand" href={base} aria-label="Umbrafell Observatory, home">
+        <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
+          <path d="M5 21a11 11 0 0 1 22 0" />
+          <path d="M14.4 10.2 13 21M17.6 10.2 19 21" stroke-width="1" />
+          <path d="M2 21h28" />
+          <path d="M2 25.5c6-2.2 10-2.2 14-0.6s9 1.4 14-0.9" stroke-width="1" opacity=".6" />
+          <circle cx="16" cy="18.6" r="1.25" fill="#ff4b3e" stroke="none" />
+          <circle cx="25.5" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
+        </svg>
+        <span><b>Umbrafell</b><small>Dark-sky observatory</small></span>
+      </a>
+      <ul class="nav__links" id="nav-links">
+        {links.map(([label, href, key]) => <li><a href={href} aria-current={key === page ? 'page' : undefined}>{label}</a></li>)}
+      </ul>
+      <div class="nav__end">
+        <button class="icon-btn" id="red-toggle" type="button" aria-pressed="false" title="Red-light mode keeps your eyes dark-adapted">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 3h6l-1 6h-4z" /><rect x="8.5" y="9" width="7" height="12" rx="1.5" /><path d="M12 12v3" /></svg>
+          <span class="sr-only">Red-light mode</span>
+        </button>
+        <a class="btn btn--solid btn--book" href={`${base}book/`}><span class="lamp" aria-hidden="true"></span>Book <span class="long">a night</span></a>
+        <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="nav-links">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 8h16M4 16h16" /></svg>
+          <span class="sr-only">Menu</span>
+        </button>
+      </div>
+    </header>
+    <main id="main">
+      <slot />
+    </main>
+    <footer class="footer">
+      <p class="footer__big" aria-hidden="true">Umbrafell</p>
+      <div class="footer__grid">
+        <div>
+          <p class="footer__concept">A Yuki Works concept. Fictional observatory, made to show what the studio builds. <a href="https://yuki638.github.io/yuki-works/">yuki638.github.io/yuki-works</a></p>
+          <p>Umbrafell does not exist. Its sky and weather are computed for 54.65° N, 2.35° W. Sessions, prices and availability are sample data, and nothing you enter is sent anywhere.</p>
+          <p>Stars: Yale Bright Star Catalogue (NASA HEASARC). Forecast: Open-Meteo.com (CC BY 4.0). Photographs are AI-generated.</p>
+        </div>
+        <ul>
+          <li><a href={`${base}#sky`}>Live sky</a></li>
+          <li><a href={`${base}#forecast`}>Seven nights</a></li>
+          <li><a href={`${base}book/`}>Book a night</a></li>
+        </ul>
+        <ul>
+          <li><a href={`${base}alerts/`}>Clear-sky alert</a></li>
+          <li><a href={`${base}how/`}>How it works</a></li>
+          <li><a href="https://github.com/Yuki638/umbrafell">Source on GitHub</a></li>
+        </ul>
+      </div>
+    </footer>
+    <script>
+      import '../scripts/chrome.js';
+    </script>
+  </body>
+</html>

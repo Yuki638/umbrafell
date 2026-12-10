@@ -173,9 +173,10 @@ function buildLabels() {
     items.push({ kind: 'cardinal', text: d[0], h: [Math.sin(d[1] * DEG) * 0.9998, Math.cos(d[1] * DEG) * 0.9998, 0.02] });
   }
   for (const c of skyData.cons) items.push({ kind: 'con', text: c.n, j2000: c.v });
-  for (const s of skyData.names) items.push({ kind: 'star', text: s.n, star: s.i });
-  for (const p of ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune']) items.push({ kind: 'planet', text: p, planet: p });
+  // point labels in priority order: an overlapping later label gives way
   items.push({ kind: 'moon', text: 'Moon' });
+  for (const p of ['Venus', 'Jupiter', 'Mars', 'Saturn', 'Mercury', 'Uranus', 'Neptune']) items.push({ kind: 'planet', text: p, planet: p });
+  for (const s of skyData.names) items.push({ kind: 'star', text: s.n, star: s.i });
   labelsEl.innerHTML = '';
   labelNodes = items.map((it) => {
     const el = document.createElement('span');
@@ -202,6 +203,7 @@ function placeLabels(F) {
   const shield = !root.classList.contains('is-exploring') && avoid;
   const showNames = root.dataset.names !== 'off';
   const lim = F.lim;
+  const placed = [];
   for (const L of labelNodes) {
     let h = null;
     let show = showNames;
@@ -230,6 +232,14 @@ function placeLabels(F) {
     if (shield && pr.px[0] > avoid.l && pr.px[0] < avoid.r && pr.px[1] > avoid.t && pr.px[1] < avoid.b) {
       if (!L.hidden) { L.el.style.opacity = '0'; L.hidden = true; }
       continue;
+    }
+    if (L.kind !== 'con' && L.kind !== 'cardinal') {
+      const x = pr.px[0], y = pr.px[1], w = L.w || (L.w = L.el.offsetWidth);
+      if (placed.some((b) => x < b[2] && x + w > b[0] && y - 7 < b[3] && y + 7 > b[1])) {
+        if (!L.hidden) { L.el.style.opacity = '0'; L.hidden = true; }
+        continue;
+      }
+      placed.push([x, y - 7, x + w, y + 7]);
     }
     L.hidden = false;
     L.el.style.opacity = '';

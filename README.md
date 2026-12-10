@@ -4,6 +4,8 @@
 
 Live: https://yuki638.github.io/umbrafell/
 
+Case study: [case/CASE-STUDY.md](case/CASE-STUDY.md)
+
 Umbrafell does not exist. It is a Yuki Works concept, made to show what the studio builds. The sky does exist: every star, the Moon, the planets and the cloud forecast on the site are computed or fetched live.
 
 ## What's in it

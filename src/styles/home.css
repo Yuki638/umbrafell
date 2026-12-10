@@ -112,7 +112,7 @@ html.lock, html.lock body { overflow: hidden; }
   .dock__tools { justify-content: flex-start; gap: 0.35rem; }
   .dock__readout output { font-size: 1.25rem; }
   .tool { padding: 0 0.7rem; }
-  .tool--wide span { display: none; }
+  .tool--wide span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .place-pill { flex: 1 1 100%; }
   .place-pill select { max-width: none; width: 100%; }
   .ribbon__events span { display: none; }

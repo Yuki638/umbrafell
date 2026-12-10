@@ -404,6 +404,7 @@ async function boot() {
     skyData = data;
     sky = createSky(canvas, { stars: new Int16Array(bin), sky: data, reducedMotion: reduced, lowPower: coarse });
     if (!sky) throw new Error('WebGL 2 is not available');
+    await sky.ready;
     if (import.meta.env.DEV) window.__sky = sky;
     sky.set({ lat: place.lat, lon: place.lon, dome: !!place.dome, red: document.documentElement.hasAttribute('data-red'), time: sky.state.time, fov: innerWidth < 700 ? 112 : 100, alt: innerWidth < 700 ? 34 : 26 });
     goTo(live$ ? Date.now() : night.from + range.value * 60000, live$);

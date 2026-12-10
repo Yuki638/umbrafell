@@ -26,7 +26,8 @@
 .pn.is-on::before { background: var(--red); border-color: var(--red); box-shadow: 0 0 12px var(--red); animation: none; }
 .pn.is-no { border-color: rgba(243, 231, 196, 0.55); }
 .pn.is-no::before { background: var(--moon); border-color: var(--moon); animation: none; }
-.pn.is-skip { opacity: 0.38; }
+.pn.is-skip { border-style: dashed; background: transparent; }
+.pn.is-skip .pn__t { color: var(--dim); }
 .pn.is-skip::before { animation: none; }
 .pipe__branch { position: relative; width: calc((100% - 4.8rem) / 7 * 2 + 0.8rem); margin: 1.6rem 0 0 calc((100% - 4.8rem) / 7 * 3 + 2.4rem); padding: 0.8rem 1rem; border: 1px dashed var(--line-2); border-radius: 12px; font-size: 0.8rem; color: var(--dim); transition: border-color 0.5s, color 0.5s, box-shadow 0.5s; }
 .pipe__branch::before { content: ''; position: absolute; left: 1.4rem; top: calc(-1.6rem - 1px); height: 1.6rem; border-left: 1px dashed var(--line-2); }
@@ -57,11 +58,11 @@
 .mail { border-radius: 18px; overflow: hidden; background: #f3eee3; color: #1b1b22; box-shadow: 0 50px 120px -60px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.06); transform: rotate(-0.6deg); }
 .mail__head { padding: 1.1rem 1.4rem; border-bottom: 1px solid rgba(27, 27, 34, 0.12); background: #ebe5d8; }
 .mail__head p { margin: 0.15rem 0; font: 400 0.78rem/1.5 var(--mono); color: #4c4b55; }
-.mail__head span { display: inline-block; width: 3.6rem; color: #8a8792; }
+.mail__head span { display: inline-block; width: 3.6rem; color: #5f5d68; }
 .mail__head .mail__subj { margin-top: 0.6rem; font: 400 1.5rem/1.15 var(--serif); color: #14141a; }
 .mail__body { padding: 1.4rem 1.4rem 1.6rem; font: 400 1.02rem/1.6 Georgia, var(--serif); }
 .mail__body p { margin: 0 0 0.9rem; }
-.mail__body .sample-note { color: #6d6b75; font-size: 0.72rem; }
+.mail__body .sample-note { color: #57555f; font-size: 0.72rem; }
 .mail__body .btn { color: #f3eee3; background: #14141a; border-color: #14141a; }
 .mail__body .btn:hover { background: var(--red-deep); border-color: var(--red-deep); }
 :root[data-red] .mail { background: #2a0d0a; color: #ff9a8f; }

@@ -238,24 +238,31 @@ void main(){
   o = vec4(col*a, a);
 }`;
 
+// Compile and link without asking for the result: status queries block until the driver is done
+// (about a second for the Milky Way shader on D3D), so they wait for finish() once linking is complete.
 function compile(gl, vs, fs) {
   const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+  const sh = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     gl.attachShader(p, s);
-  }
+    return s;
+  });
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  const u = {};
-  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < n; i++) {
-    const name = gl.getActiveUniform(p, i).name;
-    u[name] = gl.getUniformLocation(p, name);
+  return { p, sh, u: null };
+}
+
+function finish(gl, prog) {
+  if (!gl.getProgramParameter(prog.p, gl.LINK_STATUS)) {
+    throw new Error(prog.sh.map((s) => gl.getShaderInfoLog(s)).join(' ') + gl.getProgramInfoLog(prog.p));
   }
-  return { p, u };
+  prog.u = {};
+  const n = gl.getProgramParameter(prog.p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const name = gl.getActiveUniform(prog.p, i).name;
+    prog.u[name] = gl.getUniformLocation(prog.p, name);
+  }
 }
 
 /** B-V colour index -> approximate RGB of a blackbody at the Ballesteros temperature. */
@@ -337,48 +344,66 @@ export function createSky(canvas, { stars, sky, reducedMotion = false, lowPower 
     lines: compile(gl, VS_LINES, FS_LINES),
     moon: compile(gl, VS_MOON, FS_MOON),
   };
-  const vao = (prog, attrs) => {
-    const v = gl.createVertexArray();
-    gl.bindVertexArray(v);
-    for (const [name, buf, size] of attrs) {
-      const loc = gl.getAttribLocation(prog.p, name);
-      if (loc < 0) continue;
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
-    }
-    gl.bindVertexArray(null);
-    return v;
-  };
-  const V = {
-    milky: vao(P.milky, [['aPos', quad, 2]]),
-    bg: vao(P.bg, [['aPos', quad, 2]]),
-    stars: vao(P.stars, [['aPos', starBufs.pos, 3], ['aMagBv', starBufs.magBv, 2], ['aColor', starBufs.col, 3]]),
-    lines: vao(P.lines, [['aPos', lineBuf, 3]]),
-    moon: vao(P.moon, [['aPos', moonQuad, 2]]),
-  };
-  // planets reuse the star program with their own small buffers
   const planetPos = gl.createBuffer(), planetMag = gl.createBuffer(), planetCol = gl.createBuffer();
-  const vPlanets = vao(P.stars, [['aPos', planetPos, 3], ['aMagBv', planetMag, 2], ['aColor', planetCol, 3]]);
+  let V = null, vPlanets = null, milkyTex = null;
+  // everything that needs a linked program waits until the driver reports all five done
+  function setup() {
+    for (const x of Object.values(P)) finish(gl, x);
+    const vao = (prog, attrs) => {
+      const v = gl.createVertexArray();
+      gl.bindVertexArray(v);
+      for (const [name, buf, size] of attrs) {
+        const loc = gl.getAttribLocation(prog.p, name);
+        if (loc < 0) continue;
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+      }
+      gl.bindVertexArray(null);
+      return v;
+    };
+    V = {
+      milky: vao(P.milky, [['aPos', quad, 2]]),
+      bg: vao(P.bg, [['aPos', quad, 2]]),
+      stars: vao(P.stars, [['aPos', starBufs.pos, 3], ['aMagBv', starBufs.magBv, 2], ['aColor', starBufs.col, 3]]),
+      lines: vao(P.lines, [['aPos', lineBuf, 3]]),
+      moon: vao(P.moon, [['aPos', moonQuad, 2]]),
+    };
+    // planets reuse the star program with their own small buffers
+    vPlanets = vao(P.stars, [['aPos', planetPos, 3], ['aMagBv', planetMag, 2], ['aColor', planetCol, 3]]);
 
-  // --- Milky Way texture (once) --------------------------------------------
-  const tw = lowPower ? 1024 : 2048;
-  const milkyTex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, milkyTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tw, tw / 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const fb = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, milkyTex, 0);
-  gl.viewport(0, 0, tw, tw / 2);
-  gl.useProgram(P.milky.p);
-  gl.bindVertexArray(V.milky);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.deleteFramebuffer(fb);
+    // --- Milky Way texture (once) --------------------------------------------
+    const tw = lowPower ? 1024 : 2048;
+    milkyTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, milkyTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tw, tw / 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, milkyTex, 0);
+    gl.viewport(0, 0, tw, tw / 2);
+    gl.useProgram(P.milky.p);
+    gl.bindVertexArray(V.milky);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+  }
+  const pk = gl.getExtension('KHR_parallel_shader_compile');
+  const ready = new Promise((resolve, reject) => {
+    const poll = () => {
+      try {
+        if (pk && !Object.values(P).every((x) => gl.getProgramParameter(x.p, pk.COMPLETION_STATUS_KHR))) return requestAnimationFrame(poll);
+        setup();
+        resolve();
+      } catch (err) {
+        reject(err);
+      }
+    };
+    poll();
+  });
 
   // --- per-frame derived values ---------------------------------------------
   let F = null; // frame cache, recomputed when time/location/view change
@@ -428,6 +453,7 @@ export function createSky(canvas, { stars, sky, reducedMotion = false, lowPower 
 
   let t0 = performance.now();
   function draw(now) {
+    if (!V) return;
     resize();
     if (state.dirty || !F) {
       compute();
@@ -591,6 +617,8 @@ export function createSky(canvas, { stars, sky, reducedMotion = false, lowPower 
   const api = {
     gl,
     state,
+    /** Resolves once the shaders have linked; rejects if they failed. */
+    ready,
     get frame() { if (!F) compute(); return F; },
     set(patch) {
       Object.assign(state, patch);

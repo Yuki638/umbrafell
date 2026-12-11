@@ -1,4 +1,6 @@
 // Places for the sky. Umbrafell is fictional; its sky and weather are computed for these coordinates.
+import { ZONES, LINKS } from './zones.js';
+
 export const UMBRAFELL = { id: 'umbrafell', name: 'Umbrafell', label: 'Umbrafell Observatory', lat: 54.65, lon: -2.35, tz: 'Europe/London', dome: true };
 
 export const CITIES = [
@@ -27,14 +29,29 @@ export const CITIES = [
   ['auckland', 'Auckland', -36.85, 174.76, 'Pacific/Auckland'],
 ].map(([id, name, lat, lon, tz]) => ({ id, name, label: name, lat, lon, tz, dome: false }));
 
-const KEY = 'umbrafell.place';
+const KEY = 'umbrafell.place.v2'; // v1 also stored the default, so old visitors would never see their own sky
 
+/** The visitor's own choice, else the sky near them (their time zone's main city), else Umbrafell. */
 export function loadPlace() {
   try {
     const p = JSON.parse(localStorage.getItem(KEY));
-    if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180) return p;
+    if (p && p.id !== 'near' && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180) return p;
   } catch { /* ignore bad storage */ }
-  return UMBRAFELL;
+  return nearPlace() ?? UMBRAFELL;
+}
+
+let zones = null;
+/** The main city of a time zone: no prompt, nothing leaves the browser. Null for zones like UTC. */
+export function nearPlace(tz = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  zones ??= {
+    at: new Map(ZONES.split(',').map((r) => { const [z, lat, lon] = r.split('|'); return [z, [+lat, +lon]]; })),
+    alias: new Map(LINKS.split(',').map((r) => r.split('>'))),
+  };
+  const zone = zones.at.has(tz) ? tz : zones.alias.get(tz);
+  const at = zone && zones.at.get(zone);
+  if (!at) return null;
+  const city = zone.split('/').pop().replace(/_/g, ' ');
+  return { id: 'near', name: city, label: city, lat: at[0], lon: at[1], tz, dome: false };
 }
 export function savePlace(p) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ }
@@ -47,7 +64,7 @@ export function locate() {
     if (!navigator.geolocation) return reject(new Error('Location is not available in this browser.'));
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({
-        id: 'here', name: 'Your location', label: 'Your location',
+        id: 'here', name: 'your location', label: 'Your location', // name sits mid-sentence: "the real sky above your location"
         lat: +pos.coords.latitude.toFixed(2), lon: +pos.coords.longitude.toFixed(2),
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone, dome: false,
       }),

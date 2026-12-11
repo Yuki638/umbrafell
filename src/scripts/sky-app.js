@@ -3,7 +3,7 @@
 // as an `umbrafell:place` event so the Tonight section follows it.
 import { createSky, bvToKelvin } from './sky-gl.js';
 import { nightInfo, altAzFromVec, sunAltAz, moonTopo, DEG } from '../lib/astro.js';
-import { UMBRAFELL, CITIES, loadPlace, savePlace, placeById, locate, fmtCoord } from '../lib/places.js';
+import { UMBRAFELL, CITIES, loadPlace, savePlace, placeById, locate, nearPlace, fmtCoord } from '../lib/places.js';
 
 const base = import.meta.env.BASE_URL;
 const $ = (s, el = document) => el.querySelector(s);
@@ -35,7 +35,9 @@ const compass = (az) => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 
 // --- place picker -----------------------------------------------------------
 function fillSelect() {
   const opt = (v, t) => `<option value="${v}">${t}</option>`;
+  const near = nearPlace();
   select.innerHTML = opt('umbrafell', 'Umbrafell Observatory')
+    + (near ? opt('near', `${near.name} · your time zone`) : '')
     + opt('here', place.id === 'here' ? 'Your location' : 'Use my location…')
     + `<optgroup label="Cities">${CITIES.map((c) => opt(c.id, c.name)).join('')}</optgroup>`;
   select.value = place.id;
@@ -50,12 +52,12 @@ select.addEventListener('change', async () => {
       note.textContent = e.message;
       select.value = place.id;
     }
-  } else setPlace(placeById(select.value) || UMBRAFELL);
+  } else setPlace((select.value === 'near' && nearPlace()) || placeById(select.value) || UMBRAFELL);
 });
 
 function setPlace(p, first = false) {
   place = p;
-  savePlace(p);
+  if (!first) savePlace(p); // only a place the visitor picked is remembered
   fillSelect();
   $('#sky-place').textContent = p.label;
   $('#sky-coords').textContent = fmtCoord(p.lat, p.lon);
@@ -394,6 +396,12 @@ addEventListener('umbrafell:red', (e) => sky?.set({ red: e.detail }));
 // --- boot --------------------------------------------------------------------------
 fillSelect();
 setPlace(place, true);
+// Visitors who already allowed location get their exact sky; nobody is asked on load.
+if (place.id === 'near' || place.id === 'here') {
+  navigator.permissions?.query({ name: 'geolocation' })
+    .then((s) => s.state === 'granted' && locate().then((p) => setPlace(p)))
+    .catch(() => {});
+}
 
 async function boot() {
   try {
